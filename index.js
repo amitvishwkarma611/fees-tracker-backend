@@ -44,10 +44,13 @@ app.use((req, res, next) => {
 app.use(express.json());
 
 // Initialize Razorpay instance
+const functions = require("firebase-functions");
+
 const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
+  key_id: functions.config().app.razorpay_key_id,
+  key_secret: functions.config().app.razorpay_key_secret,
 });
+
 
 // POST /create-order endpoint
 app.post('/create-order', async (req, res) => {
