@@ -1,6 +1,7 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const functions = require("firebase-functions");
 const logger = require("firebase-functions/logger");
+const { defineString } = require("firebase-functions/params");
 
 const express = require("express");
 const Razorpay = require("razorpay");
@@ -25,19 +26,31 @@ app.use(cors({ origin: true }));
 app.use(express.json());
 
 /* ================= Razorpay ================= */
+// Define parameters
+const RAZORPAY_KEY_ID = defineString("RAZORPAY_KEY_ID");
+const RAZORPAY_KEY_SECRET = defineString("RAZORPAY_KEY_SECRET");
+
+const FIREBASE_API_KEY = defineString("FIREBASE_API_KEY");
+const FIREBASE_AUTH_DOMAIN = defineString("FIREBASE_AUTH_DOMAIN");
+const FIREBASE_PROJECT_ID = defineString("FIREBASE_PROJECT_ID");
+const FIREBASE_STORAGE_BUCKET = defineString("FIREBASE_STORAGE_BUCKET");
+const FIREBASE_MESSAGING_SENDER_ID = defineString("FIREBASE_MESSAGING_SENDER_ID");
+const FIREBASE_APP_ID = defineString("FIREBASE_APP_ID");
+
+// Initialize Razorpay
 const razorpay = new Razorpay({
-  key_id: functions.config().app.razorpay_key_id,
-  key_secret: functions.config().app.razorpay_key_secret,
+  key_id: RAZORPAY_KEY_ID.value(),
+  key_secret: RAZORPAY_KEY_SECRET.value(),
 });
 
 /* ================= Firebase Init ================= */
 const firebaseConfig = {
-  apiKey: functions.config().app.firebase_api_key,
-  authDomain: functions.config().app.firebase_auth_domain,
-  projectId: functions.config().app.firebase_project_id,
-  storageBucket: functions.config().app.firebase_storage_bucket,
-  messagingSenderId: functions.config().app.firebase_messaging_sender_id,
-  appId: functions.config().app.firebase_app_id,
+  apiKey: FIREBASE_API_KEY.value(),
+  authDomain: FIREBASE_AUTH_DOMAIN.value(),
+  projectId: FIREBASE_PROJECT_ID.value(),
+  storageBucket: FIREBASE_STORAGE_BUCKET.value(),
+  messagingSenderId: FIREBASE_MESSAGING_SENDER_ID.value(),
+  appId: FIREBASE_APP_ID.value(),
 };
 
 const firebaseApp = initializeApp(firebaseConfig);
@@ -81,7 +94,7 @@ app.post("/verify-payment", async (req, res) => {
     const expectedSignature = crypto
       .createHmac(
         "sha256",
-        functions.config().app.razorpay_key_secret
+        RAZORPAY_KEY_SECRET.value()
       )
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest("hex");
