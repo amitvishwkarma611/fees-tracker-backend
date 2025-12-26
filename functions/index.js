@@ -4,69 +4,40 @@ const logger = require("firebase-functions/logger");
 const { defineString } = require("firebase-functions/params");
 
 const express = require("express");
-const Razorpay = require("razorpay");
 const cors = require("cors");
 const crypto = require("crypto");
+const Razorpay = require("razorpay");
 
-// Firebase
-const { initializeApp } = require("firebase/app");
-const {
-  getFirestore,
-  doc,
-  updateDoc,
-  serverTimestamp,
-  Timestamp,
-} = require("firebase/firestore");
+const admin = require("firebase-admin");
 
-// Express app
-const app = express();
-
-/* ================= CORS ================= */
-app.use(cors({ origin: true }));
-app.use(express.json());
-
-/* ================= Razorpay ================= */
-// Define parameters
+/* ========= PARAMS ========= */
 const RAZORPAY_KEY_ID = defineString("RAZORPAY_KEY_ID");
 const RAZORPAY_KEY_SECRET = defineString("RAZORPAY_KEY_SECRET");
 
-const FIREBASE_API_KEY = defineString("FIREBASE_API_KEY");
-const FIREBASE_AUTH_DOMAIN = defineString("FIREBASE_AUTH_DOMAIN");
-const FIREBASE_PROJECT_ID = defineString("FIREBASE_PROJECT_ID");
-const FIREBASE_STORAGE_BUCKET = defineString("FIREBASE_STORAGE_BUCKET");
-const FIREBASE_MESSAGING_SENDER_ID = defineString("FIREBASE_MESSAGING_SENDER_ID");
-const FIREBASE_APP_ID = defineString("FIREBASE_APP_ID");
-
-// Initialize Razorpay
-const razorpay = new Razorpay({
-  key_id: RAZORPAY_KEY_ID.value(),
-  key_secret: RAZORPAY_KEY_SECRET.value(),
-});
-
-/* ================= Firebase Init ================= */
-const firebaseConfig = {
-  apiKey: FIREBASE_API_KEY.value(),
-  authDomain: FIREBASE_AUTH_DOMAIN.value(),
-  projectId: FIREBASE_PROJECT_ID.value(),
-  storageBucket: FIREBASE_STORAGE_BUCKET.value(),
-  messagingSenderId: FIREBASE_MESSAGING_SENDER_ID.value(),
-  appId: FIREBASE_APP_ID.value(),
-};
-
-const firebaseApp = initializeApp(firebaseConfig);
-const db = getFirestore(firebaseApp);
-
-/* ================= ROUTES ================= */
-
 // Health check
-app.get("/", (req, res) => {
-  res.json({ success: true, message: "Backend is running 🚀" });
+const healthCheck = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'GET') {
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+  
+  res.json({ success: true, message: "Backend running 🚀" });
 });
 
 // Create order
-app.post("/create-order", async (req, res) => {
+const createOrder = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+  
   try {
     const { amount } = req.body;
+
+    const razorpay = new Razorpay({
+      key_id: RAZORPAY_KEY_ID.value(),
+      key_secret: RAZORPAY_KEY_SECRET.value(),
+    });
 
     const order = await razorpay.orders.create({
       amount: amount * 100,
@@ -82,7 +53,12 @@ app.post("/create-order", async (req, res) => {
 });
 
 // Verify payment
-app.post("/verify-payment", async (req, res) => {
+const verifyPayment = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+  
   try {
     const {
       razorpay_order_id,
@@ -92,11 +68,8 @@ app.post("/verify-payment", async (req, res) => {
     } = req.body;
 
     const expectedSignature = crypto
-      .createHmac(
-        "sha256",
-        RAZORPAY_KEY_SECRET.value()
-      )
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .createHmac("sha256", RAZORPAY_KEY_SECRET.value())
+      .update(razorpay_order_id + "|" + razorpay_payment_id)
       .digest("hex");
 
     if (expectedSignature !== razorpay_signature) {
@@ -106,13 +79,17 @@ app.post("/verify-payment", async (req, res) => {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 30);
 
-    await updateDoc(doc(db, "subscriptions", uid), {
+    if (!admin.apps.length) {
+      admin.initializeApp();
+    }
+    const db = admin.firestore();
+    await db.collection("subscriptions").doc(uid).set({
       plan: "monthly",
       isPaid: true,
       status: "active",
-      paidAt: serverTimestamp(),
-      expiresAt: Timestamp.fromDate(expiresAt),
-      lastUpdated: serverTimestamp(),
+      paidAt: admin.firestore.FieldValue.serverTimestamp(),
+      expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
+      lastUpdated: admin.firestore.FieldValue.serverTimestamp(),
     });
 
     res.json({ success: true });
@@ -122,5 +99,7 @@ app.post("/verify-payment", async (req, res) => {
   }
 });
 
-/* ================= EXPORT ================= */
-exports.api = onRequest(app);
+/* ========= EXPORT ========= */
+exports.healthCheck = healthCheck;
+exports.createOrder = createOrder;
+exports.verifyPayment = verifyPayment;
